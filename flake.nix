@@ -66,19 +66,17 @@
     mainlineKernel = pkgs: pkgs.callPackage ./pkgs/kernel/mainline.nix {};
 
     # Boards with an upstream device tree, and so a usable mainline kernel.
-    # Checked against arch/arm64/boot/dts/rockchip in Linux v7.2, which is
+    # Checked against arch/arm64/boot/dts/rockchip in Linux v7.3, which is
     # what pkgs/kernel/mainline.nix is pinned to (see the note there):
     #
     #   orangepi5        rk3588s-orangepi-5.dts
     #   orangepi5b       rk3588s-orangepi-5b.dts
     #   orangepi5plus    rk3588-orangepi-5-plus.dts
+    #   orangepi5pro     rk3588s-orangepi-5-pro.dts
     #   rock5a           rk3588s-rock-5a.dts
     #
     # Each matches the DTB name its board module already sets, so the mainline
     # variants need no device-tree override.
-    #
-    # orangepi5pro is absent only because of the pin: rk3588s-orangepi-5-pro.dts
-    # landed in 7.3. Add it when mainline.nix moves past 7.2.
     #
     # radxa-cm5-io is absent for a different reason. Mainline does carry
     # rk3588s-radxa-cm5-io, but the board module uses Armbian's
@@ -95,6 +93,7 @@
       "orangepi5"
       "orangepi5b"
       "orangepi5plus"
+      "orangepi5pro"
       "rock5a"
     ];
 

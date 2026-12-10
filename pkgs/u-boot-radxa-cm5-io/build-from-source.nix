@@ -20,9 +20,12 @@
   extraMeta.platforms = ["aarch64-linux"];
   BL31 = "${rkbin-rk3588}/rk3588_bl31_v1.51.elf";
 
+  # The vendor tree builds with -Werror and predates GCC's
+  # -Wunused-but-set-variable catching cmd/gpt.c, cmd/nvedit.c and
+  # drivers/usb/host/xhci-ring.c.
   buildPhase = ''
     export BL31=${rkbin-rk3588}/rk3588_bl31_v1.51.elf
-    make -j20 BL31=$BL31 spl/u-boot-spl.bin u-boot.dtb u-boot.itb
+    make -j20 BL31=$BL31 KCFLAGS=-Wno-error=unused-but-set-variable spl/u-boot-spl.bin u-boot.dtb u-boot.itb
 
     tools/mkimage -n rk3588 -T rksd -d \
       ${rkbin-rk3588}/rk3588_ddr_lp4_2112MHz_lp5_2736MHz_v1.15.bin:spl/u-boot-spl.bin \

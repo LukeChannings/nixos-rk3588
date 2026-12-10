@@ -362,6 +362,12 @@
 
               kernel-vendor = vendorKernel pkgsNative;
               kernel-mainline = mainlineKernel pkgsNative;
+
+              # The ZFS module NixOS builds for each kernel
+              # (`boot.kernelPackages.<kernelModuleAttribute>`), so CI can cache
+              # it alongside the kernel.
+              zfs-vendor = (pkgsNative.linuxPackagesFor (vendorKernel pkgsNative)).${pkgsNative.zfs.kernelModuleAttribute};
+              zfs-mainline = (pkgsNative.linuxPackagesFor (mainlineKernel pkgsNative)).${pkgsNative.zfs.kernelModuleAttribute};
             })
           )
           // lib.optionalAttrs (system == localSystem) (

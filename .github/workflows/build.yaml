@@ -5,24 +5,34 @@ name: Build
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# Only the small aarch64 artefacts are built here. The sd-image and raw-EFI
-# packages are multi-gigabyte and the kernels take the better part of an hour,
-# neither of which fits a hosted runner; `just test` already evaluates every
-# configuration, which is what catches breakage. There is no packages.default,
-# so each attribute is named explicitly.
+# Everything built here is aarch64-linux, so every job runs on an arm runner
+# and builds natively, then pushes to nix.channings.me. The kernels are what
+# consumers otherwise compile on the board: hartlandia's Radxa CM5 blades take
+# kernel-vendor and its ZFS module from this flake's lock, so these are the
+# exact derivations they boot. The sd-image and raw-EFI packages are
+# multi-gigabyte and stay out; `just test` already evaluates every
+# configuration.
 jobs:
   build:
     name: Build ${{ matrix.attr }}
-    # The packages below exist only in packages.aarch64-linux.
     runs-on: ubuntu-24.04-arm
     strategy:
+      # One broken package should not hide the state of the others.
       fail-fast: false
       matrix:
+        # zfs-* depend on the kernel's `dev` output, so each builds its kernel
+        # too; listing the kernels separately keeps a ZFS failure from
+        # hiding whether the kernel itself builds.
         attr:
+          - kernel-vendor
+          - kernel-mainline
+          - zfs-vendor
+          - zfs-mainline
           - rkbin-rk3588
           - uboot-radxa-cm5-io
     steps:
@@ -38,3 +48,26 @@ jobs:
       - uses: lukechannings/nixham/.forgejo/actions/setup-nix-shell@main
       - name: Build
         run: just build ${{ matrix.attr }}
+      - name: Collect store paths
+        id: paths
+        env:
+          ATTR: ${{ matrix.attr }}
+        # `nix-build` links `result` for the default output only, and a
+        # kernel's `dev` output (the build tree out-of-tree modules such as
+        # ZFS compile against) is not in `out`'s closure. Realising the
+        # derivation names every output, and the derivation goes along too.
+        run: |
+          set -euo pipefail
+          drv=$(nix-instantiate -A "$ATTR")
+          outputs=$(nix-store --realise "$drv" | tr '\n' ' ')
+          echo "Pushing: $outputs$drv"
+          echo "paths=$outputs$drv" >> "$GITHUB_OUTPUT"
+      # Fork PRs get no secrets.
+      - name: Push to nix.channings.me
+        if: >-
+          github.event_name != 'pull_request'
+          || github.event.pull_request.head.repo.full_name == github.repository
+        uses: lukechannings/nixham/.forgejo/actions/niks3-push@main
+        with:
+          token: ${{ secrets.NIKS3_CI_TOKEN }}
+          paths: ${{ steps.paths.outputs.paths }}

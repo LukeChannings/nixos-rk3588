@@ -32,8 +32,16 @@ in
     # which a C23 host compiler rejects under the -Werror that
     # tools/bpf/resolve_btfids builds it with. nixpkgs carries the one-line
     # fix for its own linux_6_1.
+    #
+    # Newer uapi headers (as glibc ships them) type arm64's struct
+    # fpsimd_context with __u128, which 6.1's tools/include/linux/types.h
+    # shadows without defining, so the same tools fail to build.
     kernelPatches = [
       linuxKernel.kernelPatches.libbpf_C23_compat
+      {
+        name = "tools-u128";
+        patch = ./tools-u128.patch;
+      }
     ];
 
     # Steps to the generated kernel config file

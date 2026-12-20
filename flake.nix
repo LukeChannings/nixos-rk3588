@@ -2,7 +2,13 @@
   description = "A minimal NixOS configuration for the RK3588/RK3588S based SBCs";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # The NixOS release channel, not the nixos-26.11 git branch and not
+    # nixpkgs-26.11: the channel tarball only advances when the full Hydra
+    # test set passes and the cache is populated, and the lock pins the
+    # immutable releases.nixos.org URL it resolves to. Within a release the
+    # stdenv essentially never moves, so the vendor kernel (which consumers
+    # take from this flake's own lock) only rebuilds when its pin moves.
+    nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
 
     flake-parts = {
       url = "github:hercules-ci/flake-parts";

@@ -9,48 +9,47 @@
 #
 {
   fetchFromGitHub,
-  linuxKernel,
   linuxManualConfig,
   ubootTools,
   ...
 }: let
-  modDirVersion = "6.1.118";
+  modDirVersion = "6.12.81";
 in
   (linuxManualConfig {
     inherit modDirVersion;
     version = "${modDirVersion}-armbian";
-    extraMeta.branch = "rk-6.1-rkr6.1";
+    extraMeta.branch = "rk-6.12-rkr1.1";
 
     src = fetchFromGitHub {
       owner = "armbian";
       repo = "linux-rockchip";
-      rev = "82c6b3ef1c935064d4aa87f698412fdc37a4435f";
-      hash = "sha256-gwoBFpiOqqHChgz7Y95ntCXwTtGCXbjRt7ritWW176c=";
+      rev = "b12c798c418b6696686d0c2de76d49a017a2c4fa";
+      hash = "sha256-e6VHfvBhR8/vEVkieKIkclluHKQ6m5IF5QeDqFgfkLk=";
     };
 
-    # 6.1's vendored libbpf assigns a const char * from strchr() to a char *,
-    # which a C23 host compiler rejects under the -Werror that
-    # tools/bpf/resolve_btfids builds it with. nixpkgs carries the one-line
-    # fix for its own linux_6_1.
-    #
     # Newer uapi headers (as glibc ships them) type arm64's struct
-    # fpsimd_context with __u128, which 6.1's tools/include/linux/types.h
-    # shadows without defining, so the same tools fail to build.
+    # fpsimd_context with __u128, which tools/include/linux/types.h shadows
+    # without defining, so tools/bpf/resolve_btfids fails to build. Still the
+    # case on 6.12.
+    #
+    # The libbpf C23 patch (kernelPatches.libbpf_C23_compat) this used to carry
+    # is gone: 6.12's libbpf already takes strchr()'s result as a const char *.
     kernelPatches = [
-      linuxKernel.kernelPatches.libbpf_C23_compat
       {
         name = "tools-u128";
         patch = ./tools-u128.patch;
       }
     ];
 
-    # Steps to the generated kernel config file
-    #  1. git clone --depth 1 https://github.com/hbiyik/linux.git -b rk-6.1-rkr3-panthor
-    #  2. put https://github.com/hbiyik/linux/blob/rk-6.1-rkr3-panthor/debian.rockchip/config/config.common.ubuntu to arch/arm64/configs/rk35xx_vendor_defconfig
-    #  3. run `nix develop .#fhsEnv` in this project to enter the fhs test environment defined here.
-    #  4. `make rk35xx_vendor_defconfig` in the kernel root directory to configure the kernel.
-    #  5. Then use `make menuconfig` in kernel's root directory to view and customize the kernel(like enable/disable rknpu, rkflash, ACPI(for UEFI) etc).
-    #  6. copy the generated .config to ./pkgs/kernel/rk35xx_vendor_config (also be sure to update the corresponding `.nix` file accordingly) and commit it.
+    # Steps to regenerate the kernel config file
+    #  1. Seed from Armbian's migration of the Rockchip BSP config to this branch (their `vendor-next` family):
+    #     https://github.com/armbian/build/blob/main/config/kernel/linux-rk35xx-vendor-next.config
+    #  2. Re-apply our own deltas on top: CONFIG_DEBUG_INFO_BTF=y, CONFIG_EROFS_FS=y (system.etc.overlay),
+    #     CONFIG_KSM=y (microvm.nix), CONFIG_TCG_TIS_SPI=m (SPI TPM on the Compute Blade) and the AIC8800 wifi/bt options.
+    #  3. Reconcile against the pinned source with `make ARCH=arm64 olddefconfig` (with the nixpkgs toolchain and
+    #     pahole on PATH, so the compiler/pahole-dependent symbols resolve) and commit the resulting .config
+    #     as ./rk35xx_vendor_config.
+    #  4. Run `pkgs/kernel/config-to-nix.py rk35xx_vendor_config > pkgs/kernel/rk35xx_vendor_config.nix`.
     #
     configfile = ./rk35xx_vendor_config;
     config = import ./rk35xx_vendor_config.nix;
@@ -58,6 +57,11 @@ in
     name = "k"; # dodge uboot length limits
     nativeBuildInputs = old.nativeBuildInputs ++ [ubootTools];
 
+    # NOTE: on this branch the rk3588 device tree binds the Valhall driver
+    # (CONFIG_MALI_VALHALL, `arm,mali-valhall`), which embeds the firmware as a
+    # C array and needs no such fix. The sed below only matters if
+    # CONFIG_MALI_BIFROST is enabled again, and is harmless otherwise.
+    #
     # The hacky mali code tries to include a binary blob by a relative path,
     # which works only when your src dir is the same as build dir. It breaks with
     # Nix'es reproducible builds where these are cleanly separated. We patch the
@@ -67,6 +71,16 @@ in
       ''
         sed -i "drivers/gpu/arm/bifrost/csf/mali_kbase_csf_firmware.c" \
           -e "s:drivers/gpu/arm/bifrost/mali_csffw.bin:$src/drivers/gpu/arm/bifrost/mali_csffw.bin:"
+
+        # Since 6.12 kbuild, building out of tree (as Nix does) makes $(src)
+        # absolute, so the vendor drivers' `-I$(srctree)/$(src)/...` becomes
+        # `-I/build/source//build/source/...` and their private headers are
+        # not found (rknpu, aic8800, bcmdhd). Armbian builds in tree, where
+        # $(src) is relative, and never noticed. Drop the redundant
+        # $(srctree)/ prefix; the Mali Kbuilds already cope with an absolute
+        # $(src) and are skipped.
+        grep -rlE '\$\(srctree\)/\$\((src|BCMDHD_ROOT)\)' --include=Makefile --include=Kbuild drivers \
+          | xargs sed -i -E '/patsubst/!s#\$\(srctree\)/\$\((src|BCMDHD_ROOT)\)#$(\1)#g'
       ''
       + "\n"
       + old.postPatch;

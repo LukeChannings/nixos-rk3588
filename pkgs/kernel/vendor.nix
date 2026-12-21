@@ -45,10 +45,19 @@ in
     #  1. Seed from Armbian's migration of the Rockchip BSP config to this branch (their `vendor-next` family):
     #     https://github.com/armbian/build/blob/main/config/kernel/linux-rk35xx-vendor-next.config
     #  2. Re-apply our own deltas on top: CONFIG_DEBUG_INFO_BTF=y, CONFIG_EROFS_FS=y (system.etc.overlay),
-    #     CONFIG_KSM=y (microvm.nix), CONFIG_TCG_TIS_SPI=m (SPI TPM on the Compute Blade) and the AIC8800 wifi/bt options.
+    #     CONFIG_KSM=y (microvm.nix), CONFIG_TCG_TIS_SPI=m (SPI TPM on the Compute Blade), the AIC8800 wifi/bt
+    #     options, and CONFIG_MODULE_ALLOW_BTF_MISMATCH=y (see below).
     #  3. Reconcile against the pinned source with `make ARCH=arm64 olddefconfig` (with the nixpkgs toolchain and
-    #     pahole on PATH, so the compiler/pahole-dependent symbols resolve) and commit the resulting .config
-    #     as ./rk35xx_vendor_config.
+    #     pahole on PATH, e.g. an aarch64-linux derivation whose nativeBuildInputs are this kernel's plus
+    #     `pahole` — the BTF/PAHOLE Kconfig symbols only exist when pahole is detectable) and commit the
+    #     resulting .config as ./rk35xx_vendor_config.
+    #
+    # MODULE_ALLOW_BTF_MISMATCH must stay =y. This vendor kernel's base BTF carries two `task_struct`-sized
+    # candidates, so out-of-tree modules built with distilled base BTF (spl/zfs) fail BTF validation at load
+    # with -22 — which is FATAL when this option is n (its default), leaving the initrd unable to load zfs and
+    # the board unbootable (#5). With =y the module loads without its BTF; the kernel's own BTF (Beyla) and
+    # in-tree module BTF are unaffected. The preBuild assertion below keeps the option from regressing silently
+    # on the next regeneration.
     #  4. Run `pkgs/kernel/config-to-nix.py rk35xx_vendor_config > pkgs/kernel/rk35xx_vendor_config.nix`.
     #
     configfile = ./rk35xx_vendor_config;
@@ -56,6 +65,20 @@ in
   }).overrideAttrs (old: {
     name = "k"; # dodge uboot length limits
     nativeBuildInputs = old.nativeBuildInputs ++ [ubootTools];
+
+    # The configured tree, not the committed file, is what the kernel is built
+    # from; assert on it so no future config regeneration can quietly ship a
+    # kernel that rejects spl/zfs again (#5).
+    preBuild =
+      (old.preBuild or "")
+      + ''
+        cfg=$(find . -maxdepth 2 -name .config | head -1)
+        grep -q '^CONFIG_MODULE_ALLOW_BTF_MISMATCH=y' "$cfg" || {
+          echo "CONFIG_MODULE_ALLOW_BTF_MISMATCH=y missing from $cfg: out-of-tree module BTF" >&2
+          echo "validation failures (spl/zfs, see issue #5) would be fatal at boot. Refusing to build." >&2
+          exit 1
+        }
+      '';
 
     # NOTE: on this branch the rk3588 device tree binds the Valhall driver
     # (CONFIG_MALI_VALHALL, `arm,mali-valhall`), which embeds the firmware as a

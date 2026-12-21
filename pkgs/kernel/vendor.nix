@@ -13,18 +13,21 @@
   ubootTools,
   ...
 }: let
-  modDirVersion = "6.12.81";
+  modDirVersion = "6.12.123";
 in
   (linuxManualConfig {
     inherit modDirVersion;
     version = "${modDirVersion}-armbian";
-    extraMeta.branch = "rk-6.12-rkr1.1";
+    extraMeta.branch = "rk-6.12-rkr1.1-stable";
 
+    # Armbian's rk-6.12-rkr1.1 with linux-stable merged on top: the branch
+    # rk-6.12-rkr1.1-stable of our fork, whose merge commit records every
+    # conflict resolution. Armbian stopped the branch at 6.12.81.
     src = fetchFromGitHub {
-      owner = "armbian";
+      owner = "LukeChannings";
       repo = "linux-rockchip";
-      rev = "b12c798c418b6696686d0c2de76d49a017a2c4fa";
-      hash = "sha256-e6VHfvBhR8/vEVkieKIkclluHKQ6m5IF5QeDqFgfkLk=";
+      rev = "5da016f95ec144281e361b982471e089ea48917f";
+      hash = "sha256-r1b/T3G/O+ustHQXf4iE7x3YOjlKBN5xUeuDNAmG3ns=";
     };
 
     # Newer uapi headers (as glibc ships them) type arm64's struct

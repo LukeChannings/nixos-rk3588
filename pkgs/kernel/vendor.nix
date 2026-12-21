@@ -72,9 +72,8 @@ in
     preBuild =
       (old.preBuild or "")
       + ''
-        cfg=$(find . -maxdepth 2 -name .config | head -1)
-        grep -q '^CONFIG_MODULE_ALLOW_BTF_MISMATCH=y' "$cfg" || {
-          echo "CONFIG_MODULE_ALLOW_BTF_MISMATCH=y missing from $cfg: out-of-tree module BTF" >&2
+        grep -q '^CONFIG_MODULE_ALLOW_BTF_MISMATCH=y' "$buildRoot/.config" || {
+          echo "CONFIG_MODULE_ALLOW_BTF_MISMATCH=y missing from $buildRoot/.config: out-of-tree module BTF" >&2
           echo "validation failures (spl/zfs, see issue #5) would be fatal at boot. Refusing to build." >&2
           exit 1
         }

@@ -8,12 +8,25 @@
 # The difference between deconfig and the generated configuration file is that the generated configuration file is more complete,
 #
 {
+  lib,
   fetchFromGitHub,
   linuxManualConfig,
   ubootTools,
   ...
 }: let
   modDirVersion = "6.12.123";
+
+  # Backports of mainline CVE fixes no 6.12.y release carries yet, one per
+  # file, each naming its CVE in the commit message. Drop a file once a stable
+  # merge brings the fix.
+  cvePatches = lib.pipe (builtins.readDir ./cve) [
+    (lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".patch" name))
+    builtins.attrNames
+    (map (name: {
+      name = lib.removeSuffix ".patch" name;
+      patch = ./cve + "/${name}";
+    }))
+  ];
 in
   (linuxManualConfig {
     inherit modDirVersion;
@@ -37,12 +50,14 @@ in
     #
     # The libbpf C23 patch (kernelPatches.libbpf_C23_compat) this used to carry
     # is gone: 6.12's libbpf already takes strchr()'s result as a const char *.
-    kernelPatches = [
-      {
-        name = "tools-u128";
-        patch = ./tools-u128.patch;
-      }
-    ];
+    kernelPatches =
+      [
+        {
+          name = "tools-u128";
+          patch = ./tools-u128.patch;
+        }
+      ]
+      ++ cvePatches;
 
     # Steps to regenerate the kernel config file
     #  1. Seed from Armbian's migration of the Rockchip BSP config to this branch (their `vendor-next` family):

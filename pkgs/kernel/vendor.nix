@@ -39,8 +39,8 @@ in
     src = fetchFromGitHub {
       owner = "LukeChannings";
       repo = "linux-rockchip";
-      rev = "5da016f95ec144281e361b982471e089ea48917f";
-      hash = "sha256-r1b/T3G/O+ustHQXf4iE7x3YOjlKBN5xUeuDNAmG3ns=";
+      rev = "efd80d17c94d73ebef8f9914e914254e9b2ffaa1";
+      hash = "sha256-I9GyhDw3YiZ5DjAgEzSRdlizWBxAt5lrnkv/7ynNxTY=";
     };
 
     # Newer uapi headers (as glibc ships them) type arm64's struct
